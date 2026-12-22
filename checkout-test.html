@@ -128,11 +128,7 @@ function showAccess() {
 }
 
 async function checkAccess(s) {
-  const { data, error } = await db
-    .from("journal_access")
-    .select("user_id")
-    .eq("user_id", s.user.id)
-    .maybeSingle();
+  const { data, error } = await db.rpc("fwm_has_journal_access");
 
   if (error) {
     throw new Error(
@@ -140,7 +136,7 @@ async function checkAccess(s) {
     );
   }
 
-  return Boolean(data);
+  return data === true;
 }
 
 async function verifyPayment(reference) {
