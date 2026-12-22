@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Forever With Me - Test Checkout</title>
+<title>Forever With Me - Checkout</title>
 <style>
 body {
   background: #f8f5ed;
@@ -28,6 +28,10 @@ button, a.pay {
   text-decoration: none;
   cursor: pointer;
 }
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 [hidden] {
   display: none !important;
 }
@@ -37,18 +41,33 @@ button, a.pay {
 <main>
 <h1>Forever With Me</h1>
 <p>A place where memories live on.</p>
-<h2>R299.00</h2>
-<p>TEST CHECKOUT — No real money.</p>
 
-<p id="status">Checking your login...</p>
-<button id="pay" disabled>Start test payment</button>
-<a id="checkout" class="pay" target="_blank"
-rel="noopener noreferrer" hidden>Open Paystack test checkout</a>
-<button id="verify" disabled>Verify test payment</button>
-<a href="/">Return to journal</a>
+<h2>R299.00</h2>
+<p>Once-off payment. No monthly subscription.</p>
+
+<p id="status" role="status">
+  Checking your account...
+</p>
+
+<button id="pay" disabled>
+  Pay R299 securely
+</button>
+
+<a id="checkout" class="pay" hidden>
+  Continue to Paystack
+</a>
+
+<button id="verify" disabled>
+  Check payment status
+</button>
+
+<a id="journal" href="/">
+  Return to journal
+</a>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+
 <script>
 const db = supabase.createClient(
   "https://bfnyqqongxldkragythy.supabase.co",
@@ -58,15 +77,24 @@ const db = supabase.createClient(
 const $ = id => document.getElementById(id);
 
 async function session() {
-  const {data, error} = await db.auth.getSession();
+  const { data, error } = await db.auth.getSession();
+
   if (error || !data.session) {
-    throw new Error("Please log in to your test journal first.");
+    throw new Error(
+      "Please sign in to Forever With Me first."
+    );
   }
+
   return data.session;
+}
+
+function storageKey(s) {
+  return "fwm-live-payment-" + s.user.id;
 }
 
 async function request(path, body) {
   const s = await session();
+
   const response = await fetch(path, {
     method: "POST",
     headers: {
@@ -75,74 +103,200 @@ async function request(path, body) {
     },
     body: JSON.stringify(body)
   });
+
   const result = await response.json();
+
   if (!response.ok) {
-    throw new Error(result.error || "Request failed.");
+    throw new Error(
+      result.error || "Request failed."
+    );
   }
+
   return result;
+}
+
+function showAccess() {
+  $("status").textContent =
+    "Your journal access is confirmed.";
+
+  $("pay").hidden = true;
+  $("checkout").hidden = true;
+  $("verify").hidden = true;
+
+  $("journal").textContent = "Open my journal";
+  $("journal").className = "pay";
+}
+
+async function checkAccess(s) {
+  const { data, error } = await db
+    .from("journal_access")
+    .select("user_id")
+    .eq("user_id", s.user.id)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(
+      "Unable to check journal access."
+    );
+  }
+
+  return Boolean(data);
+}
+
+async function verifyPayment(reference) {
+  $("pay").disabled = true;
+  $("verify").disabled = true;
+
+  try {
+    const s = await session();
+
+    const result = await request(
+      "/api/verify-payment",
+      { reference }
+    );
+
+    if (
+      result.verified === true &&
+      result.mode === "live" &&
+      result.access_granted === true &&
+      await checkAccess(s)
+    ) {
+      localStorage.removeItem(storageKey(s));
+
+      history.replaceState(
+        null,
+        "",
+        location.pathname
+      );
+
+      showAccess();
+    } else {
+      throw new Error(
+        "Payment has not yet been confirmed."
+      );
+    }
+
+  } catch (error) {
+    $("status").textContent =
+      error.message +
+      " Please check your payment before paying again.";
+
+    $("verify").disabled = false;
+  }
 }
 
 async function setup() {
   try {
     const s = await session();
-    $("status").textContent = "Ready for test payment.";
-    $("pay").disabled = false;
-    $("verify").disabled = !sessionStorage.getItem(
-      "test-payment-" + s.user.id
+
+    if (await checkAccess(s)) {
+      showAccess();
+      return;
+    }
+
+    const params = new URLSearchParams(
+      location.search
     );
-  } catch (e) {
-    $("status").textContent = e.message;
+
+    const reference =
+      params.get("reference") ||
+      params.get("trxref") ||
+      localStorage.getItem(storageKey(s));
+
+    if (reference) {
+      localStorage.setItem(
+        storageKey(s),
+        reference
+      );
+
+      await verifyPayment(reference);
+      return;
+    }
+
+    $("status").textContent =
+      "Ready for secure checkout.";
+
+    $("pay").disabled = false;
+
+  } catch (error) {
+    $("status").textContent = error.message;
   }
 }
 
 $("pay").onclick = async () => {
   $("pay").disabled = true;
-  $("checkout").hidden = true;
+
   try {
     const s = await session();
-    const result = await request(
-      "/api/initialize-payment", {}
-    );
-    const url = new URL(result.authorization_url);
-    if (url.origin !== "https://checkout.paystack.com") {
-      throw new Error("Unexpected checkout address.");
+
+    if (await checkAccess(s)) {
+      showAccess();
+      return;
     }
-    sessionStorage.setItem(
-      "test-payment-" + s.user.id,
+
+    const pending = localStorage.getItem(
+      storageKey(s)
+    );
+
+    if (pending) {
+      await verifyPayment(pending);
+      return;
+    }
+
+    const result = await request(
+      "/api/initialize-payment",
+      {}
+    );
+
+    const url = new URL(
+      result.authorization_url
+    );
+
+    if (
+      url.origin !==
+      "https://checkout.paystack.com"
+    ) {
+      throw new Error(
+        "Unexpected checkout address."
+      );
+    }
+
+    localStorage.setItem(
+      storageKey(s),
       result.reference
     );
+
     $("checkout").href = url.href;
     $("checkout").hidden = false;
     $("verify").disabled = false;
+
     $("status").textContent =
-      "Open the test checkout, then return here to verify.";
-  } catch (e) {
-    $("status").textContent = e.message;
+      "Continue to Paystack to complete your payment.";
+
+  } catch (error) {
+    $("status").textContent = error.message;
     $("pay").disabled = false;
   }
 };
 
 $("verify").onclick = async () => {
-  $("verify").disabled = true;
   try {
     const s = await session();
-    const reference = sessionStorage.getItem(
-      "test-payment-" + s.user.id
+
+    const reference = localStorage.getItem(
+      storageKey(s)
     );
+
     if (!reference) {
-      throw new Error("No test payment found.");
+      throw new Error(
+        "No payment reference found."
+      );
     }
-    const result = await request(
-      "/api/verify-payment", {reference}
-    );
-    $("status").textContent =
-      result.verified === true && result.mode === "test"
-      ? "Test payment verified! Journal access is unchanged."
-      : "Payment not verified.";
-  } catch (e) {
-    $("status").textContent = e.message;
-  } finally {
-    $("verify").disabled = false;
+
+    await verifyPayment(reference);
+
+  } catch (error) {
+    $("status").textContent = error.message;
   }
 };
 
