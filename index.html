@@ -59,7 +59,7 @@ footer{text-align:center;font-size:13px;margin:25px 0}
 
 <h2>R299.00</h2>
 <p>Once-off purchase. No monthly subscription.</p>
-<p>Online purchasing will be available once our payment service is activated.</p>
+<p id="purchaseInfo">Create your account to access secure checkout when purchasing is available.</p>
 
 <details>
 <summary>How It Works</summary>
@@ -129,6 +129,14 @@ footer{text-align:center;font-size:13px;margin:25px 0}
 <section id="account" hidden>
 <button id="logout">Log out</button>
 <small id="who"></small>
+<button id="accessRetry" type="button">Check access again</button>
+</section>
+
+<section id="paywall" hidden>
+<article><h2>Unlock your personal journal</h2>
+<p>R299 once-off. No monthly subscription.</p>
+<a class="primary" style="display:block;text-align:center;padding:12px;border-radius:12px;text-decoration:none" href="/checkout-test.html">Continue to secure checkout</a>
+</article>
 </section>
 
 <section id="home" hidden>
@@ -208,6 +216,7 @@ const db = supabase.createClient(
 );
 
 let user = null;
+let hasAccess = false;
 let rows = [];
 let current = 0;
 let editing = null;
@@ -235,11 +244,12 @@ function clearForm(){
 
 function hidePrivate(){
   rows = [];
+  hasAccess = false;
   clearForm();
   $("entries").replaceChildren();
   $("cal").replaceChildren();
   $("who").textContent = "";
-  for(const id of ["home","page","account"]){
+  for(const id of ["home","page","account","paywall"]){
     $(id).hidden = true;
   }
 }
@@ -262,7 +272,7 @@ async function run(fn){
 async function load(){
   const owner = user?.id;
   const version = epoch;
-  if(!owner) return;
+  if(!owner || !hasAccess) return;
 
   const {data,error} = await db
     .from("journal_entries")
@@ -276,9 +286,9 @@ async function load(){
   if(!$("page").hidden) render();
 }
 
-async function sessionChanged(session){
+async function sessionChanged(session, force = false){
   const next = session?.user || null;
-  if(next?.id === user?.id && next && !recovering) return;
+  if(next?.id === user?.id && next && !recovering && !force && hasAccess) return;
 
   epoch++;
   hidePrivate();
@@ -301,6 +311,19 @@ async function sessionChanged(session){
 
   const version = epoch;
   try{
+    if(!user.email_confirmed_at){
+      status("Please confirm your email before purchasing.");
+      return;
+    }
+    const {data:allowed,error:accessError} = await db.rpc("fwm_has_journal_access");
+    if(version !== epoch) return;
+    if(accessError) throw Error("Unable to check your access. Please try again before paying.");
+    hasAccess = allowed === true;
+    if(!hasAccess){
+      $("paywall").hidden = false;
+      status("Your account is ready. Unlock your journal with a once-off payment.");
+      return;
+    }
     await load();
     if(version !== epoch) return;
     $("home").hidden = false;
@@ -308,6 +331,7 @@ async function sessionChanged(session){
   }catch(e){
     if(version === epoch){
       status("Unable to load journal: " + e.message);
+      $("accessRetry").hidden = false;
     }
   }
 }
@@ -380,8 +404,14 @@ $("logout").onclick = ()=>run(async()=>{
   await sessionChanged(null);
 });
 
+$("accessRetry").onclick = ()=>run(async()=>{
+  const {data,error} = await db.auth.getSession();
+  if(error) throw error;
+  await sessionChanged(data.session,true);
+});
+
 function open(i){
-  if(!user || busy) return;
+  if(!user || !hasAccess || busy) return;
   current = i;
   $("home").hidden = true;
   $("page").hidden = false;
@@ -572,7 +602,7 @@ function render(){
     };
 
     del.onclick = ()=>{
-      if(!user || !confirm("Remove this entry?")) return;
+      if(!user || !hasAccess || !confirm("Remove this entry?")) return;
 
       run(async()=>{
         const {data,error} = await db
@@ -600,7 +630,7 @@ function render(){
 
 $("form").onsubmit = e => {
   e.preventDefault();
-  if(!user || busy || $("save").disabled) return;
+  if(!user || !hasAccess || busy || $("save").disabled) return;
 
   const r = {
     name:$("name").value,
