@@ -63,23 +63,24 @@ module.exports = async function handler(req, res) {
       "Content-Type": "application/json"
     };
 
-    const accessQuery = new URLSearchParams({
-      user_id: `eq.${user.id}`,
-      select: "user_id"
-    });
-
+    // This RPC checks the authenticated person's paid OR complimentary access.
+    // Never trust a client-supplied user ID or an unchecked row.
     const accessResponse = await fetch(
-      `${supabaseUrl}/rest/v1/journal_access?${accessQuery}`,
-      { headers: adminHeaders }
+      `${supabaseUrl}/rest/v1/rpc/fwm_has_journal_access`,
+      {
+        method: "POST",
+        headers: {
+          apikey: anonKey,
+          Authorization: authorization,
+          "Content-Type": "application/json"
+        },
+        body: "{}"
+      }
     );
-
-    if (!accessResponse.ok) {
-      throw new Error("Access lookup failed");
-    }
-
+    if (!accessResponse.ok) throw new Error("Access lookup failed");
     const access = await accessResponse.json();
-
-    if (access.length > 0) {
+    if (typeof access !== "boolean") throw new Error("Invalid access response");
+    if (access) {
       return res.status(409).json({
         error: "You already have journal access",
         access_granted: true
