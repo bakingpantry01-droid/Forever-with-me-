@@ -1,5 +1,649 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Forever With Me</title><style>
-*{box-sizing:border-box}body{background:#f8f5ed;color:#405746;font:17px Georgia,serif;margin:0}main{max-width:600px;margin:auto;padding:24px}header{text-align:center;padding:20px}h1{font-weight:normal;font-size:38px;margin:10px}h2{font-weight:normal}small{display:block;color:#64755f;margin-top:6px}button,input,textarea,select{font:inherit;color:inherit;border:1px solid #cdd5c7;border-radius:12px;padding:12px;background:#fffdf8}button{cursor:pointer}#tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}#tiles button{text-align:left;min-height:112px}#tiles span{display:block;font-size:30px;margin-bottom:8px}input:not([type=checkbox]),textarea,select{width:100%;margin:6px 0 15px}textarea{min-height:120px}.primary{background:#657e62;color:white;width:100%}article{background:#fffdf8;border:1px solid #d7ddce;padding:16px;margin:12px 0;border-radius:14px;overflow-wrap:anywhere}article p{white-space:pre-wrap}img{max-width:100%;max-height:300px;border-radius:12px}footer{text-align:center;font-size:13px;margin:25px 0} [hidden]{display:none!important}#cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin:12px 0}#cal button{padding:8px 0}.marked{background:#657e62;color:white}
-</style><main><section id="home"><header><div style="font-size:48px;color:#879b7d">❧</div><small>YOUR PERSONAL MEMORY JOURNAL</small><h1>Forever With Me</h1><i style="color:#8b805f">A place where memories live on.</i><p>A quiet space to remember, reflect and honour the love that remains.</p></header><div id="tiles"></div></section><section id="page" hidden><button id="back">‹ My journal</button><h2 id="heading"></h2><p id="prompt"></p><form id="form"><div id="dates" hidden><div><button type="button" id="prev">‹</button> <strong id="month"></strong> <button type="button" id="next">›</button></div><div id="cal"></div><label>Type of occasion<select id="kind"><option>Birthday</option><option>Anniversary</option><option>Day of passing</option><option>Remembrance day</option><option>Other</option></select></label><label><input type="checkbox" id="annual" checked> Repeat annually</label><p><small>Notifications are not connected yet.</small></p></div><label><span id="nameLabel">Title</span><input id="name"></label><label id="relbox" hidden>Relationship<input id="relation"></label><label>Date<input type="date" id="date"></label><label>Photograph<input type="file" accept="image/*" id="file"></label><img id="preview" hidden alt="Selected photo"><label>Your words<textarea id="words"></textarea></label><button class="primary" id="save">Save entry</button></form><div id="entries"></div></section><footer>Forever loved. Forever remembered.<p>Local prototype — use sample information only. No accounts, cloud backup or notifications.</p></footer></main><script>
-const S=[["♡","My Loved One","Their beautiful life"],["❀","Precious Memories","Moments to treasure"],["♡♡","Their Special People","Friends and loved ones"],["▦","Special Dates","Days close to your heart"],["✎","My Grief Journal","Space for your feelings"],["✉","Letters to Heaven","Words from your heart"],["❧","Their Legacy","Recipes, sayings and traditions"],["☆","Faith and Comfort","Hope and reflection"]];const $=x=>document.getElementById(x);let records;try{records=JSON.parse(localStorage.getItem("fwm-v1"))||S.map(()=>[])}catch{records=S.map(()=>[])}let current=0,editing=-1,photo="",month=new Date();function persist(){try{localStorage.setItem("fwm-v1",JSON.stringify(records));return true}catch{alert("Device storage unavailable or full. Changes remain in this session only.");return false}}function clearForm(){$("form").reset();editing=-1;photo="";$("preview").hidden=true;$("save").textContent="Save entry"}function open(i){current=i;$("home").hidden=true;$("page").hidden=false;$("heading").textContent=S[i][1];$("prompt").textContent=S[i][2];$("dates").hidden=i!==3;$("relbox").hidden=i!==2;$("nameLabel").textContent=i===0?"Loved one’s name":i===2?"Name of special person":"Title";clearForm();render()}S.forEach((s,i)=>{let b=document.createElement("button"),a=document.createElement("span"),c=document.createElement("small");a.textContent=s[0];c.textContent=s[2];b.append(a,document.createTextNode(s[1]),c);b.onclick=()=>open(i);$("tiles").append(b)});$("back").onclick=()=>{$("page").hidden=true;$("home").hidden=false};$("file").onchange=()=>{let f=$("file").files[0];if(!f)return;if(f.size>2000000){alert("Please choose a sample photo smaller than 2 MB.");return}let r=new FileReader();r.onload=()=>{photo=r.result;$("preview").src=photo;$("preview").hidden=false};r.readAsDataURL(f)};function calendar(){let y=month.getFullYear(),m=month.getMonth();$("month").textContent=month.toLocaleDateString("en",{month:"long",year:"numeric"});$("cal").replaceChildren();for(let s of ["M","T","W","T","F","S","S"]){let e=document.createElement("small");e.textContent=s;$("cal").append(e)}for(let i=0;i<(new Date(y,m,1).getDay()+6)%7;i++)$("cal").append(document.createElement("span"));for(let d=1;d<=new Date(y,m+1,0).getDate();d++){let date=[y,String(m+1).padStart(2,"0"),String(d).padStart(2,"0")].join("-"),b=document.createElement("button");b.type="button";b.textContent=d;if(records[3].some(r=>r.date===date||(r.annual&&r.date.slice(5)===date.slice(5))))b.className="marked";b.onclick=()=>$("date").value=date;$("cal").append(b)}}$("prev").onclick=()=>{month=new Date(month.getFullYear(),month.getMonth()-1,1);calendar()};$("next").onclick=()=>{month=new Date(month.getFullYear(),month.getMonth()+1,1);calendar()};function render(){$("entries").replaceChildren();records[current].forEach((r,i)=>{let a=document.createElement("article"),h=document.createElement("strong"),d=document.createElement("small"),p=document.createElement("p");h.textContent=r.name||r.kind||"Memory";d.textContent=[r.kind,r.relation,r.date,r.annual?"Annual":""].filter(Boolean).join(" · ");p.textContent=r.words;a.append(h,d);if(r.photo){let im=document.createElement("img");im.src=r.photo;im.alt="Memory photograph";a.append(im)}a.append(p);let e=document.createElement("button"),del=document.createElement("button");e.textContent="Edit";del.textContent="Remove";e.onclick=()=>{editing=i;for(let k of ["name","relation","date","words"])$(k).value=r[k]||"";if(r.kind)$("kind").value=r.kind;$("annual").checked=r.annual;photo=r.photo;$("preview").hidden=!photo;if(photo)$("preview").src=photo;$("save").textContent="Save changes";$("name").focus()};del.onclick=()=>{if(confirm("Remove this entry?")){records[current].splice(i,1);persist();clearForm();render()}};a.append(e,del);$("entries").append(a)});if(current===3)calendar()}$("form").onsubmit=e=>{e.preventDefault();let r={name:$("name").value,relation:current===2?$("relation").value:"",date:$("date").value,words:$("words").value,photo,kind:current===3?$("kind").value:"",annual:current===3&&$("annual").checked};if(current===3&&!r.date){$("date").focus();return}if(!r.name&&!r.words&&!r.photo&&!r.date)return;if(editing<0)records[current].push(r);else records[current][editing]=r;persist();clearForm();render()};
-</script></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Forever With Me</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f8f5ed;color:#405746;font:17px Georgia,serif;margin:0}
+main{max-width:600px;margin:auto;padding:24px}
+header{text-align:center;padding:20px}
+h1{font-weight:normal;font-size:38px;margin:10px}
+h2{font-weight:normal}
+small{display:block;color:#64755f;margin-top:6px}
+button,input,textarea,select{font:inherit;color:inherit;border:1px solid #cdd5c7;border-radius:12px;padding:12px;background:#fffdf8}
+button{cursor:pointer}
+button:disabled{opacity:.5}
+#tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#tiles button{text-align:left;min-height:112px}
+#tiles span{display:block;font-size:30px;margin-bottom:8px}
+input:not([type=checkbox]),textarea,select{width:100%;margin:6px 0 15px}
+textarea{min-height:120px}
+.primary{background:#657e62;color:white;width:100%}
+article{background:#fffdf8;border:1px solid #d7ddce;padding:16px;margin:12px 0;border-radius:14px;overflow-wrap:anywhere}
+article p{white-space:pre-wrap}
+img{max-width:100%;max-height:300px;border-radius:12px}
+footer{text-align:center;font-size:13px;margin:25px 0}
+[hidden]{display:none!important}
+#cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin:12px 0}
+#cal button{padding:8px 0}
+.marked{background:#657e62;color:white}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div style="font-size:48px;color:#879b7d">❧</div>
+<small>YOUR PERSONAL MEMORY JOURNAL</small>
+<h1>Forever With Me</h1>
+<i style="color:#8b805f">A place where memories live on.</i>
+<p>A quiet space to remember, reflect and honour the love that remains.</p>
+</header>
+<section id="public-info">
+<article>
+<h2>About Forever With Me</h2>
+<p>A personal digital memory journal created to honour the lives of those we love, preserve precious memories and find comfort through grief.</p>
+
+<h2>What's included</h2>
+<ul>
+<li>My Loved One</li>
+<li>Precious Memories</li>
+<li>Their Special People</li>
+<li>Special Dates and Calendar</li>
+<li>My Grief Journal</li>
+<li>Letters to Heaven</li>
+<li>Their Legacy</li>
+<li>Faith and Comfort</li>
+</ul>
+
+<h2>R299.00</h2>
+<p>Once-off purchase. No monthly subscription.</p>
+<p>Online purchasing will be available once our payment service is activated.</p>
+
+<details>
+<summary>How It Works</summary>
+<p>Create your personal account and complete your once-off payment when purchasing becomes available.</p>
+</details>
+
+<hr>
+
+<details>
+<summary>Terms and Conditions</summary>
+<p>Forever With Me is a digital memory journal for personal use. Customers create an individual account and are responsible for keeping their login details secure. Once purchasing becomes available, access will cost R299 once off, with no recurring subscription fees. Customers retain ownership of their personal memories, photographs and journal entries and must have permission to upload any third-party content. Refunds and cancellations are subject to our published policies. This service is not a substitute for professional counselling or medical advice. Your statutory consumer rights remain unaffected.</p>
+</details>
+
+<hr>
+
+<details>
+<summary>Privacy Policy</summary>
+<p>We process your email address, journal entries and photographs to provide your journal service. Supabase provides authentication and data storage. Paystack will process online payments.</p>
+<p>Contact us to request access to, correction of or deletion of your personal information, subject to applicable law, including POPIA.</p>
+
+</details>
+
+<hr>
+
+<details>
+<summary>Refund Policy</summary>
+<p>Customers may request a full refund within 7 days of purchase by emailing bakingpantry01@gmail.com. Refund requests for duplicate payments or technical problems preventing access will also be reviewed. Your statutory consumer rights remain unaffected.</p>
+<p>Please contact customer support with your payment reference and details of the problem.</p>
+</details>
+<details>
+  <summary>Cancellation Policy</summary>
+  <p>Forever With Me is available for a once-off payment of R299. There are no recurring subscription fees or automatic renewals.</p>
+  <p>Customers may request cancellation by emailing bakingpantry01@gmail.com. Refunds requested within 7 days of purchase will be granted in full. Your statutory consumer rights remain unaffected.</p>
+</details>
+<hr>
+
+<h2>Contact Us</h2>
+<p>Forever With Me operated by Celeste van wyk as a sole proprietor. </p>
+<p>South Africa</p>
+<p>Customer Support:</p>
+<a href="mailto:bakingpantry01@gmail.com">bakingpantry01@gmail.com</a>
+</article>
+</section>
+<p id="status" role="status">Connecting…</p>
+
+<section id="auth" hidden>
+<form id="login">
+<label>Email
+<input id="email" type="email" required autocomplete="email">
+</label>
+<label>Password
+<input id="password" type="password" minlength="8" required autocomplete="current-password">
+</label>
+<button class="primary">Log in</button>
+<button type="button" id="register">Create account</button>
+<button type="button" id="reset">Reset password</button>
+</form>
+</section>
+
+<form id="recovery" hidden>
+<label>New password
+<input id="newPassword" type="password" minlength="8" required autocomplete="new-password">
+</label>
+<button class="primary">Save new password</button>
+</form>
+
+<section id="account" hidden>
+<button id="logout">Log out</button>
+<small id="who"></small>
+</section>
+
+<section id="home" hidden>
+<div id="tiles"></div>
+</section>
+
+<section id="page" hidden>
+<button id="back">‹ My journal</button>
+<h2 id="heading"></h2>
+<p id="prompt"></p>
+
+<form id="form">
+<div id="dates" hidden>
+<button type="button" id="prev">‹</button>
+<strong id="month"></strong>
+<button type="button" id="next">›</button>
+<div id="cal"></div>
+<label>Type of occasion
+<select id="kind">
+<option>Birthday</option>
+<option>Anniversary</option>
+<option>Day of passing</option>
+<option>Remembrance day</option>
+<option>Other</option>
+</select>
+</label>
+<label><input type="checkbox" id="annual" checked> Repeat annually</label>
+<small>Notifications are not connected yet.</small>
+</div>
+
+<label><span id="nameLabel">Title</span>
+<input id="name">
+</label>
+<label id="relbox" hidden>Relationship
+<input id="relation">
+</label>
+<label>Date
+<input type="date" id="date">
+</label>
+<label>Photograph
+<input type="file" accept="image/jpeg,image/png,image/webp" id="file">
+</label>
+<img id="preview" hidden alt="Selected photo">
+<button type="button" id="removePhoto">Remove selected photo</button>
+<label>Your words
+<textarea id="words"></textarea>
+</label>
+<button class="primary" id="save">Save entry</button>
+</form>
+<div id="entries"></div>
+</section>
+
+<footer>
+Forever loved. Forever remembered.
+<p>Test version — sample information only. Notifications are not connected.</p>
+</footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+
+const S = [
+["♡","My Loved One","Their beautiful life"],
+["❀","Precious Memories","Moments to treasure"],
+["♡♡","Their Special People","Friends and loved ones"],
+["▦","Special Dates","Days close to your heart"],
+["✎","My Grief Journal","Space for your feelings"],
+["✉","Letters to Heaven","Words from your heart"],
+["❧","Their Legacy","Recipes, sayings and traditions"],
+["☆","Faith and Comfort","Hope and reflection"]
+];
+
+const db = supabase.createClient(
+"https://bfnyqqongxldkragythy.supabase.co",
+"sb_publishable_pMEy2RKfl6MtAyNCsS1ohA_MlTbTtmQ"
+);
+
+let user = null;
+let rows = [];
+let current = 0;
+let editing = null;
+let photo = "";
+let month = new Date();
+let busy = false;
+let epoch = 0;
+let recovering = false;
+let photoVersion = 0;
+
+function status(s){
+  $("status").textContent = s;
+}
+
+function clearForm(){
+  photoVersion++;
+  $("form").reset();
+  editing = null;
+  photo = "";
+  $("preview").removeAttribute("src");
+  $("preview").hidden = true;
+  $("save").textContent = "Save entry";
+  $("save").disabled = busy;
+}
+
+function hidePrivate(){
+  rows = [];
+  clearForm();
+  $("entries").replaceChildren();
+  $("cal").replaceChildren();
+  $("who").textContent = "";
+  for(const id of ["home","page","account"]){
+    $(id).hidden = true;
+  }
+}
+
+async function run(fn){
+  if(busy) return;
+  busy = true;
+  const controls = [...document.querySelectorAll("button,input,textarea,select")];
+  controls.forEach(x => x.disabled = true);
+  try{
+    await fn();
+  }catch(e){
+    status(e.message || "Something went wrong. Please try again.");
+  }finally{
+    busy = false;
+    controls.forEach(x => x.disabled = false);
+  }
+}
+
+async function load(){
+  const owner = user?.id;
+  const version = epoch;
+  if(!owner) return;
+
+  const {data,error} = await db
+    .from("journal_entries")
+    .select("id,user_id,section,content,created_at")
+    .eq("user_id",owner)
+    .order("created_at",{ascending:false});
+
+  if(error) throw error;
+  if(version !== epoch || user?.id !== owner) return;
+  rows = data || [];
+  if(!$("page").hidden) render();
+}
+
+async function sessionChanged(session){
+  const next = session?.user || null;
+  if(next?.id === user?.id && next && !recovering) return;
+
+  epoch++;
+  hidePrivate();
+  user = next;
+  $("auth").hidden = !!user || recovering;
+  $("recovery").hidden = !recovering;
+
+  if(recovering){
+    status("Choose a new password.");
+    return;
+  }
+
+  if(!user){
+    status("Log in or create your account.");
+    return;
+  }
+
+  $("who").textContent = user.email || "";
+  $("account").hidden = false;
+
+  const version = epoch;
+  try{
+    await load();
+    if(version !== epoch) return;
+    $("home").hidden = false;
+    status("Your journal is ready.");
+  }catch(e){
+    if(version === epoch){
+      status("Unable to load journal: " + e.message);
+    }
+  }
+}
+
+db.auth.onAuthStateChange((event,session)=>{
+  if(event === "PASSWORD_RECOVERY") recovering = true;
+  if(event === "SIGNED_OUT") recovering = false;
+  setTimeout(()=>sessionChanged(session),0);
+});
+
+$("login").onsubmit = e => {
+  e.preventDefault();
+  run(async()=>{
+    const {error} = await db.auth.signInWithPassword({
+      email:$("email").value.trim(),
+      password:$("password").value
+    });
+    if(error) throw error;
+    $("password").value = "";
+  });
+};
+
+$("register").onclick = ()=>{
+  if(!$("login").reportValidity()) return;
+  run(async()=>{
+    const {data,error} = await db.auth.signUp({
+      email:$("email").value.trim(),
+      password:$("password").value,
+      options:{emailRedirectTo:location.origin + "/"}
+    });
+    if(error) throw error;
+    $("password").value = "";
+    if(!data.session){
+      status("Check your email for a confirmation link, then log in.");
+    }
+  });
+};
+
+$("reset").onclick = ()=>{
+  if(!$("email").reportValidity()) return;
+  run(async()=>{
+    const {error} = await db.auth.resetPasswordForEmail(
+      $("email").value.trim(),
+      {redirectTo:location.origin + "/"}
+    );
+    if(error) throw error;
+    status("If an account exists, check your email for a reset link.");
+  });
+};
+
+$("recovery").onsubmit = e => {
+  e.preventDefault();
+  run(async()=>{
+    const {error} = await db.auth.updateUser({
+      password:$("newPassword").value
+    });
+    if(error) throw error;
+    recovering = false;
+    $("newPassword").value = "";
+    const {data,error:err} = await db.auth.getSession();
+    if(err) throw err;
+    user = null;
+    await sessionChanged(data.session);
+  });
+};
+
+$("logout").onclick = ()=>run(async()=>{
+  const {error} = await db.auth.signOut();
+  if(error) throw error;
+  await sessionChanged(null);
+});
+
+function open(i){
+  if(!user || busy) return;
+  current = i;
+  $("home").hidden = true;
+  $("page").hidden = false;
+  $("heading").textContent = S[i][1];
+  $("prompt").textContent = S[i][2];
+  $("dates").hidden = i !== 3;
+  $("relbox").hidden = i !== 2;
+  $("nameLabel").textContent =
+    i === 0 ? "Loved one’s name" :
+    i === 2 ? "Name of special person" : "Title";
+  clearForm();
+  render();
+}
+
+S.forEach((s,i)=>{
+  const b = document.createElement("button");
+  const a = document.createElement("span");
+  const c = document.createElement("small");
+  a.textContent = s[0];
+  c.textContent = s[2];
+  b.append(a,document.createTextNode(s[1]),c);
+  b.onclick = ()=>open(i);
+  $("tiles").append(b);
+});
+
+$("back").onclick = ()=>{
+  clearForm();
+  $("entries").replaceChildren();
+  $("page").hidden = true;
+  $("home").hidden = false;
+};
+
+$("file").onchange = ()=>{
+  const f = $("file").files[0];
+  if(!f) return;
+
+  if(f.size > 2000000 ||
+    !["image/jpeg","image/png","image/webp"].includes(f.type)){
+    status("Choose a JPG, PNG or WebP photo smaller than 2 MB.");
+    $("file").value = "";
+    return;
+  }
+
+  const v = ++photoVersion;
+  const reader = new FileReader();
+  $("save").disabled = true;
+
+  reader.onload = ()=>{
+    if(v !== photoVersion) return;
+    photo = reader.result;
+    $("preview").src = photo;
+    $("preview").hidden = false;
+    $("save").disabled = false;
+  };
+
+  reader.onerror = ()=>{
+    if(v === photoVersion){
+      $("save").disabled = false;
+      status("Could not read photo.");
+    }
+  };
+
+  reader.readAsDataURL(f);
+};
+
+$("removePhoto").onclick = ()=>{
+  photoVersion++;
+  photo = "";
+  $("file").value = "";
+  $("preview").removeAttribute("src");
+  $("preview").hidden = true;
+  $("save").disabled = false;
+};
+
+function sectionRows(i){
+  return rows.filter(r => r.section === S[i][1]);
+}
+
+function calendar(){
+  const y = month.getFullYear();
+  const m = month.getMonth();
+
+  $("month").textContent = month.toLocaleDateString(
+    "en",{month:"long",year:"numeric"}
+  );
+
+  $("cal").replaceChildren();
+
+  for(const s of ["M","T","W","T","F","S","S"]){
+    const e = document.createElement("small");
+    e.textContent = s;
+    $("cal").append(e);
+  }
+
+  for(let i=0;i<(new Date(y,m,1).getDay()+6)%7;i++){
+    $("cal").append(document.createElement("span"));
+  }
+
+  for(let d=1;d<=new Date(y,m+1,0).getDate();d++){
+    const date = [
+      y,
+      String(m+1).padStart(2,"0"),
+      String(d).padStart(2,"0")
+    ].join("-");
+
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = d;
+
+    if(sectionRows(3).some(x=>{
+      const r = x.content || {};
+      return r.date === date ||
+        (r.annual &&
+         typeof r.date === "string" &&
+         r.date.slice(5) === date.slice(5));
+    })){
+      b.className = "marked";
+    }
+
+    b.onclick = ()=>$("date").value = date;
+    $("cal").append(b);
+  }
+}
+
+$("prev").onclick = ()=>{
+  month = new Date(month.getFullYear(),month.getMonth()-1,1);
+  calendar();
+};
+
+$("next").onclick = ()=>{
+  month = new Date(month.getFullYear(),month.getMonth()+1,1);
+  calendar();
+};
+
+function validPhoto(s){
+  return typeof s === "string" &&
+    /^data:image\/(jpeg|png|webp);base64,/.test(s);
+}
+
+function render(){
+  $("entries").replaceChildren();
+
+  for(const row of sectionRows(current)){
+    const r = row.content || {};
+    const a = document.createElement("article");
+    const h = document.createElement("strong");
+    const d = document.createElement("small");
+    const p = document.createElement("p");
+
+    h.textContent = r.name || r.kind || "Memory";
+    d.textContent = [
+      r.kind,r.relation,r.date,r.annual?"Annual":""
+    ].filter(Boolean).join(" · ");
+
+    p.textContent = r.words || "";
+    a.append(h,d);
+
+    if(validPhoto(r.photo)){
+      const im = document.createElement("img");
+      im.src = r.photo;
+      im.alt = "Memory photograph";
+      a.append(im);
+    }
+
+    a.append(p);
+
+    const e = document.createElement("button");
+    const del = document.createElement("button");
+    e.textContent = "Edit";
+    del.textContent = "Remove";
+
+    e.onclick = ()=>{
+      if(busy) return;
+      clearForm();
+      editing = row.id;
+
+      for(const k of ["name","relation","date","words"]){
+        $(k).value = r[k] || "";
+      }
+
+      if(r.kind) $("kind").value = r.kind;
+      $("annual").checked = !!r.annual;
+      photo = validPhoto(r.photo) ? r.photo : "";
+      $("preview").hidden = !photo;
+      if(photo) $("preview").src = photo;
+      $("save").textContent = "Save changes";
+      $("name").focus();
+    };
+
+    del.onclick = ()=>{
+      if(!user || !confirm("Remove this entry?")) return;
+
+      run(async()=>{
+        const {data,error} = await db
+          .from("journal_entries")
+          .delete()
+          .eq("id",row.id)
+          .eq("user_id",user.id)
+          .select("id");
+
+        if(error) throw error;
+        if(!data.length) throw Error("Entry was not removed.");
+
+        clearForm();
+        await load();
+        status("Entry removed.");
+      });
+    };
+
+    a.append(e,del);
+    $("entries").append(a);
+  }
+
+  if(current === 3) calendar();
+}
+
+$("form").onsubmit = e => {
+  e.preventDefault();
+  if(!user || busy || $("save").disabled) return;
+
+  const r = {
+    name:$("name").value,
+    relation:current === 2 ? $("relation").value : "",
+    date:$("date").value,
+    words:$("words").value,
+    photo,
+    kind:current === 3 ? $("kind").value : "",
+    annual:current === 3 && $("annual").checked
+  };
+
+  if(current === 3 && !r.date){
+    $("date").focus();
+    return;
+  }
+
+  if(!r.name && !r.words && !r.photo && !r.date) return;
+
+  run(async()=>{
+    const payload = {
+      user_id:user.id,
+      section:S[current][1],
+      content:r
+    };
+
+    const q = editing
+      ? db.from("journal_entries")
+          .update(payload)
+          .eq("id",editing)
+          .eq("user_id",user.id)
+      : db.from("journal_entries")
+          .insert({...payload,id:crypto.randomUUID()});
+
+    const {data,error} = await q.select("id");
+
+    if(error) throw error;
+    if(!data.length) throw Error("Entry was not saved.");
+
+    clearForm();
+    await load();
+    status("Entry saved.");
+  });
+};
+</script>
+</body>
+</html>
