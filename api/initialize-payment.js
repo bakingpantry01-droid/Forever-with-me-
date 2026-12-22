@@ -9,52 +9,109 @@ module.exports = async function handler(req, res) {
 
   const secret = process.env.PAYSTACK_SECRET_KEY;
   const supabaseUrl = process.env.SUPABASE_URL;
-  const supabaseKey = process.env.SUPABASE_ANON_KEY;
+  const anonKey = process.env.SUPABASE_ANON_KEY;
+  const adminKey = process.env.SUPABASE_SECRET_KEY;
 
-  if (!secret || !secret.startsWith("sk_test_") ||
-      !supabaseUrl || !supabaseKey ||
-      process.env.VERCEL_ENV !== "preview") {
+  if (
+    !secret ||
+    !supabaseUrl ||
+    !anonKey ||
+    !adminKey ||
+    !secret.startsWith("sk_live_") ||
+    process.env.VERCEL_ENV !== "production" ||
+    process.env.LIVE_PAYMENTS_ENABLED !== "true"
+  ) {
     return res.status(503).json({
-      error: "Test payments unavailable"
+      error: "Live payments are not enabled"
     });
   }
 
   const authorization = req.headers.authorization;
 
-  if (!authorization ||
-      !authorization.startsWith("Bearer ")) {
+  if (!authorization?.startsWith("Bearer ")) {
     return res.status(401).json({
-      error: "Please log in first"
+      error: "Please sign in"
     });
   }
 
   try {
-    const authResponse = await fetch(
+    const userResponse = await fetch(
       `${supabaseUrl}/auth/v1/user`,
       {
         headers: {
-          apikey: supabaseKey,
+          apikey: anonKey,
           Authorization: authorization
         }
       }
     );
 
-    if (!authResponse.ok) {
+    const user = await userResponse.json();
+
+    if (
+      !userResponse.ok ||
+      !user.id ||
+      !user.email ||
+      !user.email_confirmed_at
+    ) {
       return res.status(401).json({
-        error: "Invalid login session"
+        error: "Verified account required"
       });
     }
 
-    const user = await authResponse.json();
+    const adminHeaders = {
+      apikey: adminKey,
+      "Content-Type": "application/json"
+    };
 
-    if (!user.id || !user.email ||
-        !user.email_confirmed_at) {
-      return res.status(403).json({
-        error: "Please verify your email"
+    const accessQuery = new URLSearchParams({
+      user_id: `eq.${user.id}`,
+      select: "user_id"
+    });
+
+    const accessResponse = await fetch(
+      `${supabaseUrl}/rest/v1/journal_access?${accessQuery}`,
+      { headers: adminHeaders }
+    );
+
+    if (!accessResponse.ok) {
+      throw new Error("Access lookup failed");
+    }
+
+    const access = await accessResponse.json();
+
+    if (access.length > 0) {
+      return res.status(409).json({
+        error: "You already have journal access",
+        access_granted: true
       });
     }
 
-    const response = await fetch(
+    const { randomUUID } = require("node:crypto");
+    const reference = `fwm-${randomUUID()}`;
+
+    const attemptResponse = await fetch(
+      `${supabaseUrl}/rest/v1/journal_payment_attempts`,
+      {
+        method: "POST",
+        headers: {
+          ...adminHeaders,
+          Prefer: "return=minimal"
+        },
+        body: JSON.stringify({
+          payment_reference: reference,
+          user_id: user.id,
+          amount: 29900,
+          currency: "ZAR",
+          mode: "live"
+        })
+      }
+    );
+
+    if (!attemptResponse.ok) {
+      throw new Error("Unable to register payment");
+    }
+
+    const paymentResponse = await fetch(
       "https://api.paystack.co/transaction/initialize",
       {
         method: "POST",
@@ -66,33 +123,48 @@ module.exports = async function handler(req, res) {
           email: user.email,
           amount: 29900,
           currency: "ZAR",
+          reference,
+          callback_url:
+            "https://www.foreverwithmejournal.com/checkout-test.html",
           metadata: {
             user_id: user.id,
             product: "Forever With Me",
-            mode: "test"
+            mode: "live"
           }
         })
       }
     );
 
-    const payment = await response.json();
+    const payment = await paymentResponse.json();
 
-    if (!response.ok || !payment.status ||
-        !payment.data?.authorization_url) {
-      return res.status(502).json({
-        error: "Unable to start test payment"
-      });
+    if (
+      !paymentResponse.ok ||
+      !payment.status ||
+      !payment.data?.authorization_url ||
+      payment.data.reference !== reference
+    ) {
+      throw new Error("Payment initialization failed");
+    }
+
+    const checkoutUrl = new URL(
+      payment.data.authorization_url
+    );
+
+    if (
+      checkoutUrl.protocol !== "https:" ||
+      checkoutUrl.hostname !== "checkout.paystack.com"
+    ) {
+      throw new Error("Invalid checkout address");
     }
 
     return res.status(200).json({
-      authorization_url:
-        payment.data.authorization_url,
-      reference: payment.data.reference
+      authorization_url: checkoutUrl.href,
+      reference
     });
 
-  } catch {
+  } catch (error) {
     return res.status(500).json({
-      error: "Payment service unavailable"
+      error: "Unable to initialize payment"
     });
   }
 };
